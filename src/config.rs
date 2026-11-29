@@ -2712,6 +2712,7 @@ impl PeerConfig {
             keys::OPTION_VIDEO_PROFILE,
             keys::OPTION_TEXT_GRAYSCALE,
             keys::OPTION_TEXT_BITRATE_KBPS,
+            keys::OPTION_TEXT_DISABLE_AUDIO,
             keys::OPTION_ZOOM_CURSOR,
             keys::OPTION_I444,
             keys::OPTION_SWAP_LEFT_RIGHT_MOUSE,
@@ -3110,6 +3111,7 @@ impl UserDefaultConfig {
             keys::OPTION_VIDEO_PROFILE => self.get_string(key, "standard", vec!["movie", "text"]),
             keys::OPTION_TEXT_GRAYSCALE => self.get_string(key, "N", vec!["Y"]),
             keys::OPTION_TEXT_BITRATE_KBPS => self.get_num_string(key, 1000, 200, 4000),
+            keys::OPTION_TEXT_DISABLE_AUDIO => self.get_string(key, "N", vec!["Y"]),
             keys::OPTION_ENABLE_FILE_COPY_PASTE => self.get_string(key, "Y", vec!["", "N"]),
             keys::OPTION_EDGE_SCROLL_EDGE_THICKNESS => self.get_num_string(key, 100, 20, 300),
             keys::OPTION_TRACKPAD_SPEED => self.get_num_string(key, 100, 10, 1000),
@@ -3750,6 +3752,9 @@ pub mod keys {
     pub const OPTION_TEXT_GRAYSCALE: &str = "text-grayscale";
     /// Text profile: the bitrate target in kbit/s, 200-4000, 1000 by default.
     pub const OPTION_TEXT_BITRATE_KBPS: &str = "text-bitrate-kbps";
+    /// Text profile: `Y` asks for no sound while the session is in the profile. Off by
+    /// default: the sound follows the session's own setting.
+    pub const OPTION_TEXT_DISABLE_AUDIO: &str = "text-disable-audio";
     /// `N` switches off the pacing of decoded frames on a desktop viewer in the Movie profile
     /// (frames are then shown as soon as they are decoded, as before). On by default.
     pub const OPTION_MOVIE_PLAYOUT_PACING: &str = "movie-playout-pacing";
@@ -4070,6 +4075,7 @@ pub mod keys {
         OPTION_VIDEO_PROFILE,
         OPTION_TEXT_GRAYSCALE,
         OPTION_TEXT_BITRATE_KBPS,
+        OPTION_TEXT_DISABLE_AUDIO,
         OPTION_CODEC_PREFERENCE,
         OPTION_SYNC_INIT_CLIPBOARD,
         OPTION_TRACKPAD_SPEED,
@@ -4534,6 +4540,13 @@ mod tests {
         let mut cfg = UserDefaultConfig::default();
         assert_eq!(cfg.get(keys::OPTION_TEXT_GRAYSCALE), "N");
         assert_eq!(cfg.get(keys::OPTION_TEXT_BITRATE_KBPS), "1000");
+        assert_eq!(cfg.get(keys::OPTION_TEXT_DISABLE_AUDIO), "N");
+        cfg.options
+            .insert(keys::OPTION_TEXT_DISABLE_AUDIO.to_owned(), "Y".to_owned());
+        assert_eq!(cfg.get(keys::OPTION_TEXT_DISABLE_AUDIO), "Y");
+        cfg.options
+            .insert(keys::OPTION_TEXT_DISABLE_AUDIO.to_owned(), "maybe".to_owned());
+        assert_eq!(cfg.get(keys::OPTION_TEXT_DISABLE_AUDIO), "N");
         cfg.options
             .insert(keys::OPTION_TEXT_GRAYSCALE.to_owned(), "Y".to_owned());
         assert_eq!(cfg.get(keys::OPTION_TEXT_GRAYSCALE), "Y");
