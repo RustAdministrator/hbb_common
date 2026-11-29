@@ -156,6 +156,9 @@ message SupportedEncoding {
   bool h264_hq = 7;
   bool h265_hq = 8;
   bool movie_mode = 9;
+  // The host has the Text profile (VideoProfileText): software AV1, a fixed bitrate target,
+  // at most 10 frames a second and optional grayscale.
+  bool text_mode = 10;
 }
 
 message PeerInfo {
@@ -802,6 +805,9 @@ message OptionMessage {
     VideoProfileNotSet = 0;
     VideoProfileStandard = 1;
     VideoProfileMovie = 2;
+    // Reading and writing text at the lowest traffic: software AV1 tuned for screen content,
+    // `text_bitrate_kbps`, at most 10 frames a second, optionally grayscale.
+    VideoProfileText = 3;
   }
   ImageQuality image_quality = 1;
   BoolOption lock_after_session_end = 2;
@@ -834,6 +840,10 @@ message OptionMessage {
   }
   ResourceMode resource_mode = 22;
   BoolOption video_suspended = 23;
+  // Text profile: send the picture without colour (the chroma planes are flat).
+  BoolOption text_grayscale = 24;
+  // Text profile: the bitrate target in kbit/s; 0 keeps the host's default (1000).
+  uint32 text_bitrate_kbps = 25;
 }
 
 message TestDelay {

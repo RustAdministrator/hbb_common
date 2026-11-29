@@ -683,6 +683,42 @@ mod test {
     }
 
     #[test]
+    fn text_profile_fields_round_trip_and_default_to_unset() {
+        let options = OptionMessage {
+            video_profile: option_message::VideoProfile::VideoProfileText.into(),
+            text_grayscale: option_message::BoolOption::Yes.into(),
+            text_bitrate_kbps: 800,
+            ..Default::default()
+        };
+        let decoded = OptionMessage::parse_from_bytes(&options.write_to_bytes().unwrap()).unwrap();
+        assert_eq!(
+            decoded.video_profile.enum_value_or_default(),
+            option_message::VideoProfile::VideoProfileText
+        );
+        assert_eq!(
+            decoded.text_grayscale.enum_value_or_default(),
+            option_message::BoolOption::Yes
+        );
+        assert_eq!(decoded.text_bitrate_kbps, 800);
+
+        let empty = OptionMessage::parse_from_bytes(&[]).unwrap();
+        assert_eq!(
+            empty.text_grayscale.enum_value_or_default(),
+            option_message::BoolOption::NotSet
+        );
+        assert_eq!(empty.text_bitrate_kbps, 0);
+
+        let encoding = SupportedEncoding {
+            text_mode: true,
+            ..Default::default()
+        };
+        let decoded =
+            SupportedEncoding::parse_from_bytes(&encoding.write_to_bytes().unwrap()).unwrap();
+        assert!(decoded.text_mode);
+        assert!(!SupportedEncoding::parse_from_bytes(&[]).unwrap().text_mode);
+    }
+
+    #[test]
     fn omitted_and_unknown_movie_profile_values_remain_detectable() {
         let decoded = OptionMessage::parse_from_bytes(&[]).unwrap();
         assert_eq!(
