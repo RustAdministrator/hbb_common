@@ -4544,8 +4544,10 @@ mod tests {
         cfg.options
             .insert(keys::OPTION_TEXT_DISABLE_AUDIO.to_owned(), "Y".to_owned());
         assert_eq!(cfg.get(keys::OPTION_TEXT_DISABLE_AUDIO), "Y");
-        cfg.options
-            .insert(keys::OPTION_TEXT_DISABLE_AUDIO.to_owned(), "maybe".to_owned());
+        cfg.options.insert(
+            keys::OPTION_TEXT_DISABLE_AUDIO.to_owned(),
+            "maybe".to_owned(),
+        );
         assert_eq!(cfg.get(keys::OPTION_TEXT_DISABLE_AUDIO), "N");
         cfg.options
             .insert(keys::OPTION_TEXT_GRAYSCALE.to_owned(), "Y".to_owned());
