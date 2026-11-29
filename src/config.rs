@@ -2710,6 +2710,8 @@ impl PeerConfig {
             keys::OPTION_CUSTOM_FPS,
             keys::OPTION_CUSTOM_FPS_MODE,
             keys::OPTION_VIDEO_PROFILE,
+            keys::OPTION_TEXT_GRAYSCALE,
+            keys::OPTION_TEXT_BITRATE_KBPS,
             keys::OPTION_ZOOM_CURSOR,
             keys::OPTION_I444,
             keys::OPTION_SWAP_LEFT_RIGHT_MOUSE,
@@ -3105,7 +3107,11 @@ impl UserDefaultConfig {
             keys::OPTION_CUSTOM_IMAGE_QUALITY => self.get_num_string(key, 50.0, 10.0, 0xFFF as f64),
             keys::OPTION_CUSTOM_FPS => self.get_num_string(key, 30.0, 5.0, 120.0),
             keys::OPTION_CUSTOM_FPS_MODE => self.get_string(key, "adaptive", vec!["fixed"]),
-            keys::OPTION_VIDEO_PROFILE => self.get_string(key, "standard", vec!["movie"]),
+            keys::OPTION_VIDEO_PROFILE => {
+                self.get_string(key, "standard", vec!["movie", "text"])
+            }
+            keys::OPTION_TEXT_GRAYSCALE => self.get_string(key, "N", vec!["Y"]),
+            keys::OPTION_TEXT_BITRATE_KBPS => self.get_num_string(key, 1000, 200, 4000),
             keys::OPTION_ENABLE_FILE_COPY_PASTE => self.get_string(key, "Y", vec!["", "N"]),
             keys::OPTION_EDGE_SCROLL_EDGE_THICKNESS => self.get_num_string(key, 100, 20, 300),
             keys::OPTION_TRACKPAD_SPEED => self.get_num_string(key, 100, 10, 1000),
@@ -3742,6 +3748,10 @@ pub mod keys {
     pub const OPTION_CUSTOM_FPS: &str = "custom-fps";
     pub const OPTION_CUSTOM_FPS_MODE: &str = "custom-fps-mode";
     pub const OPTION_VIDEO_PROFILE: &str = "video-profile";
+    /// Text profile: `Y` sends the picture in grayscale. Off by default.
+    pub const OPTION_TEXT_GRAYSCALE: &str = "text-grayscale";
+    /// Text profile: the bitrate target in kbit/s, 200-4000, 1000 by default.
+    pub const OPTION_TEXT_BITRATE_KBPS: &str = "text-bitrate-kbps";
     /// `N` switches off the pacing of decoded frames on a desktop viewer in the Movie profile
     /// (frames are then shown as soon as they are decoded, as before). On by default.
     pub const OPTION_MOVIE_PLAYOUT_PACING: &str = "movie-playout-pacing";
@@ -4060,6 +4070,8 @@ pub mod keys {
         OPTION_CUSTOM_FPS,
         OPTION_CUSTOM_FPS_MODE,
         OPTION_VIDEO_PROFILE,
+        OPTION_TEXT_GRAYSCALE,
+        OPTION_TEXT_BITRATE_KBPS,
         OPTION_CODEC_PREFERENCE,
         OPTION_SYNC_INIT_CLIPBOARD,
         OPTION_TRACKPAD_SPEED,
@@ -4520,6 +4532,24 @@ mod tests {
     }
 
     #[test]
+    fn test_text_profile_options_default_and_normalize() {
+        let mut cfg = UserDefaultConfig::default();
+        assert_eq!(cfg.get(keys::OPTION_TEXT_GRAYSCALE), "N");
+        assert_eq!(cfg.get(keys::OPTION_TEXT_BITRATE_KBPS), "1000");
+        cfg.options
+            .insert(keys::OPTION_TEXT_GRAYSCALE.to_owned(), "Y".to_owned());
+        assert_eq!(cfg.get(keys::OPTION_TEXT_GRAYSCALE), "Y");
+        cfg.options
+            .insert(keys::OPTION_TEXT_GRAYSCALE.to_owned(), "maybe".to_owned());
+        assert_eq!(cfg.get(keys::OPTION_TEXT_GRAYSCALE), "N");
+        for (value, expected) in [("500", "500"), ("50", "1000"), ("9000", "1000")] {
+            cfg.options
+                .insert(keys::OPTION_TEXT_BITRATE_KBPS.to_owned(), value.to_owned());
+            assert_eq!(cfg.get(keys::OPTION_TEXT_BITRATE_KBPS), expected, "{value}");
+        }
+    }
+
+    #[test]
     fn test_video_profile_defaults_and_normalizes() {
         let mut cfg = UserDefaultConfig::default();
         assert_eq!(cfg.get(keys::OPTION_VIDEO_PROFILE), "standard");
@@ -4533,6 +4563,10 @@ mod tests {
             "unsupported".to_owned(),
         );
         assert_eq!(cfg.get(keys::OPTION_VIDEO_PROFILE), "standard");
+
+        cfg.options
+            .insert(keys::OPTION_VIDEO_PROFILE.to_owned(), "text".to_owned());
+        assert_eq!(cfg.get(keys::OPTION_VIDEO_PROFILE), "text");
     }
 
     #[test]
