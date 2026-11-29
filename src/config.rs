@@ -3107,9 +3107,7 @@ impl UserDefaultConfig {
             keys::OPTION_CUSTOM_IMAGE_QUALITY => self.get_num_string(key, 50.0, 10.0, 0xFFF as f64),
             keys::OPTION_CUSTOM_FPS => self.get_num_string(key, 30.0, 5.0, 120.0),
             keys::OPTION_CUSTOM_FPS_MODE => self.get_string(key, "adaptive", vec!["fixed"]),
-            keys::OPTION_VIDEO_PROFILE => {
-                self.get_string(key, "standard", vec!["movie", "text"])
-            }
+            keys::OPTION_VIDEO_PROFILE => self.get_string(key, "standard", vec!["movie", "text"]),
             keys::OPTION_TEXT_GRAYSCALE => self.get_string(key, "N", vec!["Y"]),
             keys::OPTION_TEXT_BITRATE_KBPS => self.get_num_string(key, 1000, 200, 4000),
             keys::OPTION_ENABLE_FILE_COPY_PASTE => self.get_string(key, "Y", vec!["", "N"]),
