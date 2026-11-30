@@ -1071,6 +1071,7 @@ message SharedViewers {
   int32 self_id = 1;
   bool can_disconnect = 2;
   repeated SharedViewer viewers = 3;
+  bool supports_disconnect_others = 4;
 }
 
 message Misc {
@@ -1119,6 +1120,8 @@ message Misc {
     KeyboardLayoutStatus keyboard_layout_status = 45;
     SharedViewers shared_viewers = 46;
     int32 disconnect_shared_viewer = 47;
+    // Close all other desktop viewers currently on the host. The sender stays connected.
+    bool disconnect_other_viewers = 48;
   }
 }
 
