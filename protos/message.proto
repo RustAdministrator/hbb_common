@@ -101,6 +101,8 @@ message LoginRequest {
   string my_platform = 13;
   bytes hwid = 14;
   string avatar = 17;
+  // Device label for the host's list of connected desktop viewers.
+  string device_name = 18;
 }
 
 message Terminal {
@@ -844,6 +846,9 @@ message OptionMessage {
   BoolOption text_grayscale = 24;
   // Text profile: the bitrate target in kbit/s; 0 keeps the host's default (1000).
   uint32 text_bitrate_kbps = 25;
+  // Yes for an explicit codec/chroma selection, No for a capability refresh.
+  // Old viewers omit it; the host compares their advertised preferences.
+  BoolOption claim_video_settings = 26;
 }
 
 message TestDelay {
@@ -1057,6 +1062,17 @@ message KeyboardLayoutStatus {
   string error = 6;
 }
 
+message SharedViewer {
+  int32 id = 1;
+  string name = 2;
+}
+
+message SharedViewers {
+  int32 self_id = 1;
+  bool can_disconnect = 2;
+  repeated SharedViewer viewers = 3;
+}
+
 message Misc {
   oneof union {
     ChatMessage chat_message = 4;
@@ -1101,6 +1117,8 @@ message Misc {
     VideoReferenceRefresh video_reference_refresh = 43;
     KeyboardLayoutRequest keyboard_layout_request = 44;
     KeyboardLayoutStatus keyboard_layout_status = 45;
+    SharedViewers shared_viewers = 46;
+    int32 disconnect_shared_viewer = 47;
   }
 }
 
