@@ -115,8 +115,7 @@ pub fn is_kde_session() -> bool {
 
 #[inline]
 pub fn is_gdm_user(username: &str) -> bool {
-    username == "gdm" || username == "sddm"
-    // || username == "lightgdm"
+    matches!(username, "gdm" | "gdm-greeter" | "sddm")
 }
 
 #[inline]
@@ -500,6 +499,16 @@ pub fn get_home_dir_trusted() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_display_manager_accounts() {
+        for username in ["gdm", "gdm-greeter", "sddm"] {
+            assert!(is_gdm_user(username), "{}", username);
+        }
+        for username in ["", "alice", "gdm-user", "gdm-greeter-backup"] {
+            assert!(!is_gdm_user(username), "{}", username);
+        }
+    }
 
     #[test]
     fn test_run_cmds_trim_newline() {
