@@ -30,7 +30,22 @@ use tokio_socks::IntoTargetAddr;
 use tokio_util::codec::{Framed, FramedRead};
 
 pub trait TcpStreamTrait: AsyncRead + AsyncWrite + Unpin {}
-pub struct DynTcpStream(pub Box<dyn TcpStreamTrait + Send + Sync>);
+/// A TCP connection of any kind (plain, through a proxy, KCP), with the bytes it carries
+/// counted at the socket (`crate::traffic`).
+pub struct DynTcpStream(
+    pub Box<dyn TcpStreamTrait + Send + Sync>,
+    pub crate::traffic::TrafficCounters,
+);
+
+impl DynTcpStream {
+    pub fn new(stream: impl TcpStreamTrait + Send + Sync + 'static) -> Self {
+        Self(Box::new(stream), Default::default())
+    }
+
+    pub fn traffic_counters(&self) -> crate::traffic::TrafficCounters {
+        self.1.clone()
+    }
+}
 
 // Keep a single framed write below common VPN and tunnel MTUs. TCP still owns
 // ordering and retransmission; this only avoids large writes entering fragile
@@ -466,7 +481,7 @@ impl FramedStream {
                     let addr = stream.local_addr()?;
                     let diagnostics = TcpSocketDiagnostics::from_stream(&stream);
                     return Ok(Self(
-                        Framed::new(DynTcpStream(Box::new(stream)), BytesCodec::new()),
+                        Framed::new(DynTcpStream::new(stream), BytesCodec::new()),
                         addr,
                         None,
                         0,
@@ -496,13 +511,19 @@ impl FramedStream {
         self.1
     }
 
+    /// The bytes this connection has carried, counted at the socket: framing and encryption
+    /// included, TCP and IP headers not.
+    pub fn traffic_counters(&self) -> crate::traffic::TrafficCounters {
+        self.0.get_ref().traffic_counters()
+    }
+
     pub fn set_send_timeout(&mut self, ms: u64) {
         self.3 = ms;
     }
 
     pub fn from(stream: impl TcpStreamTrait + Send + Sync + 'static, addr: SocketAddr) -> Self {
         Self(
-            Framed::new(DynTcpStream(Box::new(stream)), BytesCodec::new()),
+            Framed::new(DynTcpStream::new(stream), BytesCodec::new()),
             addr,
             None,
             0,
@@ -515,7 +536,7 @@ impl FramedStream {
         configure_connected_tcp_stream(&stream, "accepted");
         let diagnostics = TcpSocketDiagnostics::from_stream(&stream);
         Self(
-            Framed::new(DynTcpStream(Box::new(stream)), BytesCodec::new()),
+            Framed::new(DynTcpStream::new(stream), BytesCodec::new()),
             addr,
             None,
             0,
@@ -827,7 +848,12 @@ impl AsyncRead for DynTcpStream {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        AsyncRead::poll_read(Pin::new(&mut self.0), cx, buf)
+        let before = buf.filled().len();
+        let result = AsyncRead::poll_read(Pin::new(&mut self.0), cx, buf);
+        if let Poll::Ready(Ok(())) = &result {
+            self.1.add_rx(buf.filled().len().saturating_sub(before));
+        }
+        result
     }
 }
 
@@ -837,7 +863,11 @@ impl AsyncWrite for DynTcpStream {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        AsyncWrite::poll_write(Pin::new(&mut self.0), cx, buf)
+        let result = AsyncWrite::poll_write(Pin::new(&mut self.0), cx, buf);
+        if let Poll::Ready(Ok(written)) = &result {
+            self.1.add_tx(*written);
+        }
+        result
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {

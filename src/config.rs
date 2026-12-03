@@ -3758,6 +3758,11 @@ pub mod keys {
     /// `N` switches off the pacing of decoded frames on a desktop viewer in the Movie profile
     /// (frames are then shown as soon as they are decoded, as before). On by default.
     pub const OPTION_MOVIE_PLAYOUT_PACING: &str = "movie-playout-pacing";
+    /// `N` stops counting the traffic of outgoing sessions per peer ID. On by default; what was
+    /// counted stays until it is cleared.
+    pub const OPTION_ENABLE_TRAFFIC_STATS: &str = "enable-traffic-stats";
+    /// How many calendar months of traffic statistics are kept: 3, 6, 12 (default) or 24.
+    pub const OPTION_TRAFFIC_STATS_MONTHS: &str = "traffic-stats-months";
     pub const OPTION_CODEC_PREFERENCE: &str = "codec-preference";
     pub const OPTION_ENCODER_CODEC_PREFERENCE: &str = "encoder-codec-preference";
     pub const OPTION_CAPTURE_BACKEND: &str = "capture-backend";
@@ -4083,6 +4088,8 @@ pub mod keys {
     // DEFAULT_LOCAL_SETTINGS, OVERWRITE_LOCAL_SETTINGS
     pub const KEYS_LOCAL_SETTINGS: &[&str] = &[
         OPTION_MOVIE_PLAYOUT_PACING,
+        OPTION_ENABLE_TRAFFIC_STATS,
+        OPTION_TRAFFIC_STATS_MONTHS,
         OPTION_THEME,
         OPTION_LANGUAGE,
         OPTION_ENABLE_CONFIRM_CLOSING_TABS,
@@ -4533,6 +4540,18 @@ mod tests {
 
             assert_eq!(cfg.get(keys::OPTION_CODEC_PREFERENCE), codec);
         }
+    }
+
+    #[test]
+    fn traffic_statistics_are_local_and_on_by_default() {
+        assert!(keys::KEYS_LOCAL_SETTINGS.contains(&keys::OPTION_ENABLE_TRAFFIC_STATS));
+        assert!(keys::KEYS_LOCAL_SETTINGS.contains(&keys::OPTION_TRAFFIC_STATS_MONTHS));
+        // Not synced with the shared settings.
+        assert!(!keys::KEYS_SETTINGS.contains(&keys::OPTION_ENABLE_TRAFFIC_STATS));
+        let enabled = |value: &str| option2bool(keys::OPTION_ENABLE_TRAFFIC_STATS, value);
+        assert!(enabled(""));
+        assert!(enabled("Y"));
+        assert!(!enabled("N"));
     }
 
     #[test]

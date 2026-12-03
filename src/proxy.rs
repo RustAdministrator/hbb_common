@@ -400,7 +400,7 @@ impl Proxy {
                     super::timeout(self.ms_timeout, self.http_connect(stream, &target_addr))
                         .await??;
                 Ok(FramedStream(
-                    Framed::new(DynTcpStream(Box::new(stream)), BytesCodec::new()),
+                    Framed::new(DynTcpStream::new(stream), BytesCodec::new()),
                     addr,
                     None,
                     0,
@@ -472,7 +472,7 @@ impl Proxy {
                     .await??
                 };
                 Ok(FramedStream(
-                    Framed::new(DynTcpStream(Box::new(stream)), BytesCodec::new()),
+                    Framed::new(DynTcpStream::new(stream), BytesCodec::new()),
                     addr,
                     None,
                     0,
@@ -506,7 +506,7 @@ impl Proxy {
             TlsType::NativeTls,
             danger_accept_invalid_cert.unwrap_or(false),
         );
-        Ok(DynTcpStream(Box::new(s)))
+        Ok(DynTcpStream::new(s))
     }
 
     pub async fn https_connect_nativetls<'a, Input>(
@@ -558,7 +558,7 @@ impl Proxy {
                     TlsType::Rustls,
                     danger_accept_invalid_cert.unwrap_or(false),
                 );
-                Ok(DynTcpStream(Box::new(s)))
+                Ok(DynTcpStream::new(s))
             }
             Err(e) => {
                 // NOTE: Maybe it's better to check if the error is related to TLS here. (ProxyError::IoError(e), or ProxyError::NativeTlsError(e))
