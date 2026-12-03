@@ -924,7 +924,7 @@ fn current_euid() -> u32 {
 
 #[inline]
 pub fn is_service_ipc_postfix(postfix: &str) -> bool {
-    postfix == "_service" || postfix.starts_with("_uinput_")
+    matches!(postfix, "_service" | "_drm") || postfix.starts_with("_uinput_")
 }
 
 #[cfg(not(windows))]
@@ -4784,6 +4784,7 @@ mod tests {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn test_service_ipc_path_is_shared_across_uids() {
         assert!(is_service_ipc_postfix("_service"));
+        assert!(is_service_ipc_postfix("_drm"));
         assert!(is_service_ipc_postfix("_uinput_keyboard"));
         assert!(!is_service_ipc_postfix("_probe"));
 
