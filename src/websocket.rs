@@ -7,6 +7,7 @@ use crate::{
     sodiumoxide::crypto::secretbox::Key,
     tcp::{Encrypt, NonceMode},
     tls::{get_cached_tls_accept_invalid_cert, get_cached_tls_type, upsert_tls_cache, TlsType},
+    traffic::{websocket_frame_header_bytes, TrafficCounters},
     ResultType,
 };
 use anyhow::bail;
@@ -36,6 +37,8 @@ pub struct WsFramedStream {
     addr: SocketAddr,
     encrypt: Option<Encrypt>,
     send_timeout: u64,
+    /// Message payloads and frame headers; TLS and the client's frame mask are not counted.
+    traffic: TrafficCounters,
 }
 
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -43,12 +46,19 @@ type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 pub struct WsReadHalf {
     stream: SplitStream<WsStream>,
     decrypt: Option<Encrypt>,
+    traffic: TrafficCounters,
 }
 
 pub struct WsWriteHalf {
     stream: SplitSink<WsStream, WsMessage>,
     encrypt: Option<Encrypt>,
     send_timeout: u64,
+    traffic: TrafficCounters,
+}
+
+/// The bytes one WebSocket frame of `payload` bytes puts on the connection.
+fn ws_frame_bytes(payload: usize) -> usize {
+    payload + websocket_frame_header_bytes(payload)
 }
 
 impl WsFramedStream {
@@ -58,11 +68,13 @@ impl WsFramedStream {
             WsReadHalf {
                 stream: read,
                 decrypt: self.encrypt.clone(),
+                traffic: self.traffic.clone(),
             },
             WsWriteHalf {
                 stream: write,
                 encrypt: self.encrypt,
                 send_timeout: self.send_timeout,
+                traffic: self.traffic,
             },
         )
     }
@@ -231,6 +243,7 @@ impl WsFramedStream {
             addr,
             encrypt: None,
             send_timeout: ms_timeout,
+            traffic: Default::default(),
         };
 
         Ok(ws)
@@ -252,12 +265,17 @@ impl WsFramedStream {
             addr,
             encrypt: None,
             send_timeout: 0,
+            traffic: Default::default(),
         })
     }
 
     #[inline]
     pub fn local_addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    pub fn traffic_counters(&self) -> TrafficCounters {
+        self.traffic.clone()
     }
 
     #[inline]
@@ -295,6 +313,7 @@ impl WsFramedStream {
     }
 
     pub async fn send_bytes(&mut self, bytes: Bytes) -> ResultType<()> {
+        let sent = ws_frame_bytes(bytes.len());
         let msg = WsMessage::Binary(bytes);
         if self.send_timeout > 0 {
             timeout(
@@ -305,6 +324,7 @@ impl WsFramedStream {
         } else {
             self.stream.send(msg).await?
         };
+        self.traffic.add_tx(sent);
         Ok(())
     }
 
@@ -312,7 +332,10 @@ impl WsFramedStream {
     pub async fn next(&mut self) -> Option<Result<BytesMut, Error>> {
         while let Some(msg) = self.stream.next().await {
             let msg = match msg {
-                Ok(msg) => msg,
+                Ok(msg) => {
+                    self.traffic.add_rx(ws_frame_bytes(msg.len()));
+                    msg
+                }
                 Err(e) => {
                     log::error!("{}", e);
                     return Some(Err(Error::new(
@@ -369,7 +392,10 @@ impl WsReadHalf {
     pub async fn next(&mut self) -> Option<Result<BytesMut, Error>> {
         while let Some(msg) = self.stream.next().await {
             let msg = match msg {
-                Ok(msg) => msg,
+                Ok(msg) => {
+                    self.traffic.add_rx(ws_frame_bytes(msg.len()));
+                    msg
+                }
                 Err(err) => {
                     log::error!("{}", err);
                     return Some(Err(Error::new(
@@ -420,6 +446,7 @@ impl WsWriteHalf {
     }
 
     pub async fn send_bytes(&mut self, bytes: Bytes) -> ResultType<()> {
+        let sent = ws_frame_bytes(bytes.len());
         let message = WsMessage::Binary(bytes);
         if self.send_timeout > 0 {
             timeout(
@@ -430,6 +457,7 @@ impl WsWriteHalf {
         } else {
             self.stream.send(message).await?;
         }
+        self.traffic.add_tx(sent);
         Ok(())
     }
 }
@@ -558,6 +586,7 @@ mod tests {
                 )
                 .await,
                 addr,
+                traffic: Default::default(),
                 encrypt: None,
                 send_timeout: 0,
             };
@@ -568,11 +597,29 @@ mod tests {
             host.send_raw(b"host-1".to_vec()).await.unwrap();
             assert_eq!(&viewer.next().await.unwrap().unwrap()[..], b"host-1");
 
+            // Traffic statistics: payloads (encrypted) and frame headers; the split halves
+            // keep the count of the stream.
+            let counters = viewer.traffic_counters();
+            let one_message = counters.totals();
+            assert!(one_message.tx_bytes > b"viewer-1".len() as u64 + 2);
+            assert_eq!(
+                one_message.tx_bytes,
+                host.traffic_counters().totals().rx_bytes
+            );
+            assert_eq!(
+                one_message.rx_bytes,
+                host.traffic_counters().totals().tx_bytes
+            );
+
             let (mut reader, mut writer) = viewer.into_split();
             writer.send_raw(b"viewer-2".to_vec()).await.unwrap();
             assert_eq!(&host.next().await.unwrap().unwrap()[..], b"viewer-2");
             host.send_raw(b"host-2".to_vec()).await.unwrap();
             assert_eq!(&reader.next().await.unwrap().unwrap()[..], b"host-2");
+            let both = counters.totals();
+            assert_eq!(both.tx_bytes, host.traffic_counters().totals().rx_bytes);
+            assert_eq!(both.rx_bytes, host.traffic_counters().totals().tx_bytes);
+            assert!(both.tx_bytes > one_message.tx_bytes);
         }
     }
 
@@ -730,6 +777,7 @@ mod tests {
             )
             .await,
             addr,
+            traffic: Default::default(),
             encrypt: None,
             send_timeout: 0,
         };

@@ -453,6 +453,8 @@ pub struct DuplexStream {
     send_timeout_ms: Arc<AtomicU64>,
     /// After `set_raw`: the stream carries a tunnel.
     raw: bool,
+    /// The counters of the TCP or WebSocket connection under the reader and writer tasks.
+    traffic: Option<crate::traffic::TrafficCounters>,
 }
 
 impl DuplexStream {
@@ -1113,6 +1115,21 @@ impl Stream {
         }
     }
 
+    /// The bytes this connection has sent and received since it started (`crate::traffic`).
+    /// `None` where it is not counted: WebRTC, and a duplex stream made over another duplex
+    /// or QUIC stream.
+    pub fn traffic(&self) -> Option<crate::traffic::TrafficTotals> {
+        match self {
+            #[cfg(feature = "webrtc")]
+            Self::WebRTC(_) => None,
+            Self::WebSocket(ws) => Some(ws.traffic_counters().totals()),
+            Self::Tcp(tcp) => Some(tcp.traffic_counters().totals()),
+            Self::Duplex(stream) => stream.traffic.as_ref().map(|counters| counters.totals()),
+            #[cfg(feature = "quic-transport")]
+            Self::Quic(stream) => Some(stream.traffic()),
+        }
+    }
+
     #[inline]
     pub fn local_addr(&self) -> SocketAddr {
         match self {
@@ -1138,6 +1155,11 @@ impl Stream {
         let local_addr = self.local_addr();
         let secure_transport = self.has_secure_transport();
         let secured = self.is_secured();
+        let traffic = match &self {
+            Self::Tcp(stream) => Some(stream.traffic_counters()),
+            Self::WebSocket(stream) => Some(stream.traffic_counters()),
+            _ => None,
+        };
         let (reader, writer) = match self {
             #[cfg(feature = "webrtc")]
             Self::WebRTC(stream) => (
@@ -1187,6 +1209,7 @@ impl Stream {
             progress,
             send_timeout_ms,
             raw: false,
+            traffic,
         })
     }
 
@@ -1533,6 +1556,47 @@ mod tests {
 
         assert_eq!(completed.await.unwrap(), Err("write failed".to_owned()));
         assert!(queue.dequeue().await.is_none());
+    }
+
+    /// Traffic statistics: a TCP connection counts what it puts on the socket (frame headers
+    /// and encryption included), and keeps counting after it becomes a duplex stream.
+    #[tokio::test]
+    async fn tcp_traffic_is_counted_at_the_socket_and_survives_the_duplex() {
+        let (left, right) = tokio::io::duplex(64 * 1024);
+        let addr = "127.0.0.1:0".parse().unwrap();
+        let mut local = Stream::Tcp(tcp::FramedStream::from(left, addr));
+        let mut remote = tcp::FramedStream::from(right, addr);
+        assert_eq!(
+            local.traffic().unwrap(),
+            crate::traffic::TrafficTotals::default()
+        );
+
+        local
+            .send_bytes(Bytes::from_static(b"hello"))
+            .await
+            .unwrap();
+        assert_eq!(&remote.next().await.unwrap().unwrap()[..], b"hello");
+        // One header byte for a 5-byte frame.
+        let first = local.traffic().unwrap();
+        assert_eq!(first.tx_bytes, 6);
+        assert_eq!(first.tx_packets, None);
+        assert_eq!(remote.traffic_counters().totals().rx_bytes, 6);
+
+        remote
+            .send_bytes(Bytes::from(vec![1u8; 300]))
+            .await
+            .unwrap();
+        let mut local = local.into_duplex(4);
+        assert_eq!(local.next().await.unwrap().unwrap().len(), 300);
+        local
+            .send_bytes(Bytes::from(vec![2u8; 1000]))
+            .await
+            .unwrap();
+        assert_eq!(remote.next().await.unwrap().unwrap().len(), 1000);
+        let total = local.traffic().unwrap();
+        // 300 bytes with a 2-byte header in, 1000 bytes with a 2-byte header out.
+        assert_eq!(total.rx_bytes, 302);
+        assert_eq!(total.tx_bytes, 6 + 1002);
     }
 
     #[tokio::test]
