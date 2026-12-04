@@ -1919,6 +1919,26 @@ impl QuicApplicationStream {
         self.connection.remote_address()
     }
 
+    /// The bytes of this connection: UDP payloads as the QUIC library counts them (QUIC
+    /// headers, encryption, retransmissions and acknowledgements included) plus an estimate
+    /// of the IP and UDP headers per datagram.
+    pub fn traffic(&self) -> crate::traffic::TrafficTotals {
+        let stats = self.connection.stats();
+        let header = crate::traffic::ip_udp_header_bytes(self.remote_addr().is_ipv6());
+        crate::traffic::TrafficTotals {
+            tx_bytes: stats
+                .udp_tx
+                .bytes
+                .saturating_add(stats.udp_tx.datagrams.saturating_mul(header)),
+            rx_bytes: stats
+                .udp_rx
+                .bytes
+                .saturating_add(stats.udp_rx.datagrams.saturating_mul(header)),
+            tx_packets: Some(stats.udp_tx.datagrams),
+            rx_packets: Some(stats.udp_rx.datagrams),
+        }
+    }
+
     pub fn stats(&self) -> QuicConnectionStats {
         let mut stats = QuicConnectionStats::capture(&self.connection);
         stats.application_protocol = self.application_protocol as u16;
@@ -5307,6 +5327,51 @@ mod tests {
     /// Port forwarding over QUIC: after `set_raw` the stream carries a tunnel, but session
     /// messages still arrive on the other channels. A `TestDelay` sent before login (or its
     /// late answer) was delivered as if it were the tunnel's first bytes.
+    /// The bytes of a connection for traffic statistics: what was sent, with the QUIC and the
+    /// estimated IP/UDP overhead on top, and the same on both sides.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn traffic_counts_the_datagrams_with_their_headers() {
+        let Some((client_stream, mut server_stream)) = application_stream_pair().await else {
+            return;
+        };
+        let before = client_stream.traffic();
+        let mut message = Message::new();
+        message.set_clipboard(crate::message_proto::Clipboard {
+            content: vec![7u8; 64 * 1024].into(),
+            ..Default::default()
+        });
+        let payload = message.write_to_bytes().unwrap();
+        client_stream.enqueue(Bytes::from(payload.clone())).unwrap();
+        let mut received = 0;
+        while received < payload.len() {
+            let message = tokio::time::timeout(Duration::from_secs(5), server_stream.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            received += message.len();
+        }
+        // The last acknowledgements may still be on the way.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let sent = client_stream.traffic().since(&before);
+        let got = server_stream.traffic();
+
+        assert!(sent.tx_bytes > payload.len() as u64, "{sent:?}");
+        let datagrams = sent.tx_packets.unwrap();
+        assert!(datagrams > 0);
+        // At least the IPv4 + UDP headers of every datagram are counted on top.
+        assert!(
+            sent.tx_bytes >= payload.len() as u64 + datagrams * 28,
+            "{sent:?}"
+        );
+        // The server received what the client sent, give or take what is still in flight.
+        assert!(
+            got.rx_bytes + 64 * 1024 / 4 >= sent.tx_bytes,
+            "{got:?} {sent:?}"
+        );
+        assert!(got.rx_packets.unwrap() > 0);
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_raw_stream_delivers_only_the_tunnel_bytes() {
         let Some((client_stream, mut server_stream)) = application_stream_pair().await else {
