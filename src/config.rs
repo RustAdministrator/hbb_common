@@ -3763,6 +3763,9 @@ pub mod keys {
     pub const OPTION_ENABLE_TRAFFIC_STATS: &str = "enable-traffic-stats";
     /// How many calendar months of traffic statistics are kept: 3, 6, 12 (default) or 24.
     pub const OPTION_TRAFFIC_STATS_MONTHS: &str = "traffic-stats-months";
+    /// `Y`: a phone or tablet viewer opens its soft keyboard when the user selects a text field
+    /// on the remote device. Off by default (any other value, the empty one included).
+    pub const OPTION_SHOW_KEYBOARD_FOR_TEXT_FIELD: &str = "show-keyboard-for-text-field";
     pub const OPTION_CODEC_PREFERENCE: &str = "codec-preference";
     pub const OPTION_ENCODER_CODEC_PREFERENCE: &str = "encoder-codec-preference";
     pub const OPTION_CAPTURE_BACKEND: &str = "capture-backend";
@@ -4090,6 +4093,7 @@ pub mod keys {
         OPTION_MOVIE_PLAYOUT_PACING,
         OPTION_ENABLE_TRAFFIC_STATS,
         OPTION_TRAFFIC_STATS_MONTHS,
+        OPTION_SHOW_KEYBOARD_FOR_TEXT_FIELD,
         OPTION_THEME,
         OPTION_LANGUAGE,
         OPTION_ENABLE_CONFIRM_CLOSING_TABS,
@@ -4552,6 +4556,14 @@ mod tests {
         assert!(enabled(""));
         assert!(enabled("Y"));
         assert!(!enabled("N"));
+    }
+
+    #[test]
+    fn the_keyboard_for_a_text_field_is_a_local_option() {
+        assert!(keys::KEYS_LOCAL_SETTINGS.contains(&keys::OPTION_SHOW_KEYBOARD_FOR_TEXT_FIELD));
+        // A device's own choice, not synced with the shared settings.
+        assert!(!keys::KEYS_SETTINGS.contains(&keys::OPTION_SHOW_KEYBOARD_FOR_TEXT_FIELD));
+        assert!(!keys::KEYS_DISPLAY_SETTINGS.contains(&keys::OPTION_SHOW_KEYBOARD_FOR_TEXT_FIELD));
     }
 
     #[test]
