@@ -849,6 +849,9 @@ message OptionMessage {
   // Yes for an explicit codec/chroma selection, No for a capability refresh.
   // Old viewers omit it; the host compares their advertised preferences.
   BoolOption claim_video_settings = 26;
+  // Yes: send `Misc.text_input_focus` while this session lasts (a phone viewer that opens its
+  // keyboard for a text field on the host). Older hosts ignore it and send nothing.
+  BoolOption follow_text_input_focus = 27;
 }
 
 message TestDelay {
@@ -1062,6 +1065,14 @@ message KeyboardLayoutStatus {
   string error = 6;
 }
 
+// Whether the host's keyboard focus is in a field that takes text. Sent to a session that
+// asked for it (`OptionMessage.follow_text_input_focus`) when it changes, and after each click
+// of that session even when it does not, so that a viewer whose keyboard was closed can open
+// it again for the same field.
+message TextInputFocus {
+  bool editable = 1;
+}
+
 message SharedViewer {
   int32 id = 1;
   string name = 2;
@@ -1122,6 +1133,7 @@ message Misc {
     int32 disconnect_shared_viewer = 47;
     // Close all other desktop viewers currently on the host. The sender stays connected.
     bool disconnect_other_viewers = 48;
+    TextInputFocus text_input_focus = 49;
   }
 }
 
